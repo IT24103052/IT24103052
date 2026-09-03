@@ -2,6 +2,7 @@
 import random
 from collections import deque
 import heapq
+import math
 
 class GreedyGridAgent:
     """A simple agent that tries to move around systematically to clear the grid."""
@@ -20,7 +21,7 @@ class SearchAgent:
     def __init__(self):
         self.actions = ['Up', 'Down', 'Left', 'Right']
         self.plan = []
-        self.active_algo = 'BFS'
+        self.active_algo = 'AStar'
 
     def get_neighbors(self, state, grid_size, walls):
         x, y = state
@@ -117,6 +118,45 @@ class SearchAgent:
 
         return []
 
+    def manhattan_distance(self, pos, goal):
+        return abs(pos[0] - goal[0]) + abs(pos[1] - goal[1])
+
+    def euclidean_distance(self, pos, goal):
+        return math.sqrt((pos[0] - goal[0])**2 + (pos[1] - goal[1])**2)
+
+    def astar_search(self, start_pos, goal_pos, grid_size, walls, heuristic_type='manhattan'):
+        frontier = []
+        if heuristic_type == 'manhattan':
+            h = self.manhattan_distance(start_pos, goal_pos)
+        else:
+            h = self.euclidean_distance(start_pos, goal_pos)
+            
+        heapq.heappush(frontier, (h, 0, start_pos, []))
+        reached_states = set()
+
+        while frontier:
+            f_cost, g_cost, current_pos, path_taken = heapq.heappop(frontier)
+
+            if current_pos == goal_pos:
+                return path_taken
+
+            if current_pos in reached_states:
+                continue
+
+            reached_states.add(current_pos)
+
+            for neighbor, action in self.get_neighbors(current_pos, grid_size, walls):
+                if neighbor not in reached_states:
+                    g_new = g_cost + 1
+                    if heuristic_type == 'manhattan':
+                        h_new = self.manhattan_distance(neighbor, goal_pos)
+                    else:
+                        h_new = self.euclidean_distance(neighbor, goal_pos)
+                    f_new = g_new + h_new
+                    heapq.heappush(frontier, (f_new, g_new, neighbor, path_taken + [action]))
+
+        return []
+
     def sense_and_act(self, percept: dict) -> str:
         if not self.plan:
             agent_pos = tuple(percept['agent_pos'])
@@ -128,10 +168,7 @@ class SearchAgent:
                 return random.choice(self.actions)
 
             # Find the closest food (using Manhattan distance as a simple heuristic)
-            def manhattan(p1, p2):
-                return abs(p1[0] - p2[0]) + abs(p1[1] - p2[1])
-
-            closest_food = min(all_food, key=lambda f: manhattan(agent_pos, f))
+            closest_food = min(all_food, key=lambda f: self.manhattan_distance(agent_pos, f))
 
             if self.active_algo == 'BFS':
                 self.plan = self.bfs_search(agent_pos, closest_food, grid_size, walls)
@@ -139,6 +176,8 @@ class SearchAgent:
                 self.plan = self.dfs_search(agent_pos, closest_food, grid_size, walls)
             elif self.active_algo == 'UCS':
                 self.plan = self.ucs_search(agent_pos, closest_food, grid_size, walls)
+            elif self.active_algo == 'AStar':
+                self.plan = self.astar_search(agent_pos, closest_food, grid_size, walls)
             
             if not self.plan:
                 return random.choice(self.actions)
